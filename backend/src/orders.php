@@ -6,11 +6,11 @@ $pdo = $GLOBALS['pdo'];
 // --- Deliberate issues below (for the candidate to find & fix) ---
 // 1) No proper WHERE index on created_at (SQLite allows indexes but we didn't add).
 $userId = isset($_GET['user_id']) ? (int)$_GET['user_id'] : 1;
-$page   = isset($_GET['page']) ? max(1, (int)$_GET['page']) : 1;
-$per    = isset($_GET['per_page']) ? max(1, min(100, (int)$_GET['per_page'])) : 20;
+$page = isset($_GET['page']) ? max(1, (int)$_GET['page']) : 1;
+$per = isset($_GET['per_page']) ? max(1, min(100, (int)$_GET['per_page'])) : 20;
 
-$start  = $_GET['start'] ?? null;
-$end    = $_GET['end'] ?? null;
+$start = $_GET['start'] ?? null;
+$end = $_GET['end'] ?? null;
 
 // Very naive cache key (candidates should redesign invalidation)
 $cacheKey = "orders:u{$userId}:p{$page}:per{$per}:s{$start}:e{$end}";
@@ -20,7 +20,14 @@ if ($cached = cache_get($cacheKey)) {
 }
 
 // Build base SQL (inefficient on purpose)
-$sql = "SELECT id, user_id, total, created_at FROM orders WHERE user_id = :uid";
+$sql = "SELECT o.id, o.user_id, o.total, o.created_at,
+       json_object(
+            'method', p.method, 
+            'status', p.status
+        ) as payment,
+       (SELECT COUNT(id) FROM order_items WHERE order_id = o.id) as items_count  
+FROM orders o INNER JOIN payments p ON o.id = p.order_id WHERE user_id = :uid";
+
 $params = [':uid' => $userId];
 
 if ($start) {
@@ -43,23 +50,14 @@ $sql .= " LIMIT {$per} OFFSET {$offset}";
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-// N+1 style enrichment (simulate joins badly)
 foreach ($rows as &$r) {
-    // BAD: separate queries per row (simulate N+1)
-    $s2 = $pdo->prepare("SELECT method, status FROM payments WHERE order_id = :oid");
-    $s2->execute([':oid' => $r['id']]);
-    $pay = $s2->fetch(PDO::FETCH_ASSOC);
-    $r['payment'] = $pay ?: ['method' => null, 'status' => null];
-
-    // Another N+1 for item count
-    $s3 = $pdo->prepare("SELECT COUNT(*) as c FROM order_items WHERE order_id = :oid");
-    $s3->execute([':oid' => $r['id']]);
-    $cnt = $s3->fetch(PDO::FETCH_ASSOC);
-    $r['items_count'] = $cnt ? (int)$cnt['c'] : 0;
+    if (!empty($r['payment'])) {
+        $r['payment'] = json_decode($r['payment'], true);
+    } else {
+        // Handle cases where no payment exists (LEFT JOIN returns null)
+        $r['payment'] = ['method' => null, 'status' => null];
+    }
 }
-unset($r);
-
 // Fake delay to exaggerate slowness
 usleep(50000); // 50ms
 
