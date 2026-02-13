@@ -26,7 +26,15 @@ $sql = "SELECT o.id, o.user_id, o.total, o.created_at,
             'status', p.status
         ) as payment,
        (SELECT COUNT(id) FROM order_items WHERE order_id = o.id) as items_count  
-FROM orders o INNER JOIN payments p ON o.id = p.order_id WHERE user_id = :uid";
+FROM orders o
+    INNER JOIN (
+    SELECT id 
+    FROM orders
+    WHERE user_id = :uid
+    ORDER BY created_at DESC, id DESC -- Stable sort!
+    LIMIT :limit OFFSET :offset
+) AS ids ON o.id = ids.id
+    LEFT JOIN payments p ON o.id = p.order_id WHERE user_id = :uid";
 
 $params = [':uid' => $userId];
 
@@ -41,11 +49,12 @@ if ($end) {
 
 // BAD: sorting on computed expression (just to be nasty)
 // We'll simply sort by created_at ASC, but candidate can consider different sort orders.
-$sql .= " ORDER BY datetime(created_at) ASC";
+$sql .= " ORDER BY created_at ASC, o.id ASC";
 
-// BAD pagination: OFFSET pagination without a stable index
+
 $offset = ($page - 1) * $per;
-$sql .= " LIMIT {$per} OFFSET {$offset}";
+$params[':offset'] = $offset;
+$params[':limit'] = $per;
 
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
