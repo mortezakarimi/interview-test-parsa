@@ -10,9 +10,12 @@
     "test": "vitest"
   },
   "dependencies": {
-    "vue": "^3.4.0",
+    "@tailwindcss/vite": "^4.1.18",
+    "axios": "^1.7.7",
+    "flowbite": "^4.0.1",
     "pinia": "^2.1.7",
-    "axios": "^1.7.7"
+    "tailwindcss": "^4.1.18",
+    "vue": "^3.4.0"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^5.0.0",
