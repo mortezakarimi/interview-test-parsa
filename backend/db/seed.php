@@ -4,7 +4,7 @@ declare(strict_types=1);
 $pdo = new PDO('sqlite:' . __DIR__ . '/orders.sqlite');
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 
-$pdo->exec("DELETE FROM orders; DELETE FROM order_items; DELETE FROM payments; VACUUM;");
+$pdo->exec("DELETE FROM orders; DELETE FROM order_items; DELETE FROM payments;DELETE FROM cache; VACUUM;");
 
 $rows = (int)($argv[1] ?? 5000);
 $users = max(5, (int)($argv[2] ?? 20));
