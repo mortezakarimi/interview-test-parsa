@@ -12,10 +12,15 @@ $per = isset($_GET['per_page']) ? max(1, min(100, (int)$_GET['per_page'])) : 20;
 $start = $_GET['start'] ?? null;
 $end = $_GET['end'] ?? null;
 
+
+$cache = new Cache($pdo);
 // Very naive cache key (candidates should redesign invalidation)
 $cacheKey = "orders:u{$userId}:p{$page}:per{$per}:s{$start}:e{$end}";
-if ($cached = cache_get($cacheKey)) {
-    echo $cached;
+$tag = "user_{$userId}"; // The Tag for invalidation
+
+if ($orders = $cache->get($cacheKey)) {
+    header('X-Cache: HIT');
+    echo $orders;
     return;
 }
 
@@ -78,5 +83,6 @@ $out = json_encode([
     'data' => $rows
 ], JSON_UNESCAPED_UNICODE);
 
-cache_set($cacheKey, $out);
+$cache->put($cacheKey, $out, 300, $tag);
+header('X-Cache: MISS');
 echo $out;
